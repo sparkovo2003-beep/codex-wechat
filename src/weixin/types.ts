@@ -21,6 +21,10 @@ export type LoginStatusResponse = {
   baseurl?: string;
 };
 
+export type GetConfigResponse = {
+  send_typing_available?: boolean;
+};
+
 export type GetUpdatesResponse = {
   ret?: number;
   errcode?: number;

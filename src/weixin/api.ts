@@ -1,4 +1,5 @@
 import type {
+  GetConfigResponse,
   GetUpdatesResponse,
   LoginStartResponse,
   LoginStatusResponse,
@@ -76,6 +77,43 @@ export function getUpdates(
     url.toString(),
     {
       get_updates_buf: getUpdatesBuf,
+      base_info: {
+        channel_version: "0.1.0",
+      },
+    },
+    authHeaders(opts.botToken),
+  );
+}
+
+export function getConfig(opts: {
+  apiBaseUrl: string;
+  botToken?: string;
+}): Promise<GetConfigResponse> {
+  const url = new URL("/ilink/bot/getconfig", opts.apiBaseUrl);
+  return postJson<GetConfigResponse>(
+    url.toString(),
+    {
+      base_info: {
+        channel_version: "0.1.0",
+      },
+    },
+    authHeaders(opts.botToken),
+  );
+}
+
+export function postTyping(
+  opts: { apiBaseUrl: string; botToken?: string },
+  peerId: string,
+  command: "Typing" | "Cancel",
+  contextToken?: string,
+): Promise<Record<string, unknown>> {
+  const url = new URL("/ilink/bot/sendtyping", opts.apiBaseUrl);
+  return postJson<Record<string, unknown>>(
+    url.toString(),
+    {
+      to_user_id: peerId,
+      command,
+      context_token: contextToken,
       base_info: {
         channel_version: "0.1.0",
       },

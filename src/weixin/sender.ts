@@ -1,3 +1,5 @@
+import { getConfig, postTyping } from "./api.js";
+
 export type SendOptions = {
   apiBaseUrl: string;
   botToken: string;
@@ -37,4 +39,18 @@ export async function sendText(
       `POST ${opts.apiBaseUrl}/ilink/bot/sendmessage failed with status ${response.status}`,
     );
   }
+}
+
+export async function isTypingSupported(opts: SendOptions): Promise<boolean> {
+  const response = await getConfig(opts);
+  return response.send_typing_available === true;
+}
+
+export async function sendTyping(
+  opts: SendOptions,
+  peerId: string,
+  command: "Typing" | "Cancel",
+  contextToken?: string,
+): Promise<void> {
+  await postTyping(opts, peerId, command, contextToken);
 }
