@@ -10,7 +10,7 @@ function emit(
       ts: new Date().toISOString(),
       level,
       message,
-      fields,
+      fields: fields ?? null,
     }),
   );
 }
