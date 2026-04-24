@@ -29,6 +29,19 @@ export type GetConfigResponse = {
   typing_ticket?: string;
 };
 
+export const UploadMediaType = {
+  IMAGE: 1,
+  FILE: 3,
+} as const;
+
+export type GetUploadUrlResponse = {
+  ret?: number;
+  errcode?: number;
+  errmsg?: string;
+  upload_param?: string;
+  upload_full_url?: string;
+};
+
 export type GetUpdatesResponse = {
   ret?: number;
   errcode?: number;
@@ -43,9 +56,26 @@ export type WeixinMessage = {
   to_user_id?: string;
   context_token?: string;
   item_list?: Array<{
-    type?: string;
+    type?: number;
     text_item?: {
       text?: string;
+    };
+    image_item?: {
+      media?: {
+        encrypt_query_param?: string;
+        aes_key?: string;
+        encrypt_type?: number;
+      };
+      mid_size?: number;
+    };
+    file_item?: {
+      media?: {
+        encrypt_query_param?: string;
+        aes_key?: string;
+        encrypt_type?: number;
+      };
+      file_name?: string;
+      len?: string;
     };
   }>;
 };

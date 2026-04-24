@@ -298,4 +298,129 @@ describe("router", () => {
     const session = await sessionStore.loadSession(dataDir, "user@im.wechat");
     expect(session?.history.at(-1)?.text).toBe("最终说明第一段。\n\n最终说明第二段。");
   });
+
+  it("requires explicit authorization before enabling execute mode", async () => {
+    const sent: string[] = [];
+    const runCodex = vi.fn();
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex,
+      sendText: async (_peerId, text) => {
+        sent.push(text);
+      },
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/mode execute",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+
+    expect(runCodex).not.toHaveBeenCalled();
+    expect(sent.at(-1)).toContain("/auth allow");
+  });
+
+  it("runs Codex in execute mode after /auth allow and falls back on revoke", async () => {
+    const modes: Array<RunOnceArgs["mode"]> = [];
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex: async ({ mode, onChunk }) => {
+        modes.push(mode);
+        await onChunk("ok");
+        return { status: "ok", finalText: "ok" };
+      },
+      sendText: async () => {},
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/auth allow",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/mode execute",
+      contextToken: "ctx-2",
+      nextBuf: "buf-2",
+    });
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "make a change",
+      contextToken: "ctx-3",
+      nextBuf: "buf-3",
+    });
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/auth revoke",
+      contextToken: "ctx-4",
+      nextBuf: "buf-4",
+    });
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "explain this",
+      contextToken: "ctx-5",
+      nextBuf: "buf-5",
+    });
+
+    expect(modes).toEqual(["execute", "read_only"]);
+  });
+
+  it("routes /send image without invoking Codex", async () => {
+    const sent: string[] = [];
+    const sendMediaFile = vi.fn().mockResolvedValue(undefined);
+    const runCodex = vi.fn();
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex,
+      sendText: async (_peerId, text) => {
+        sent.push(text);
+      },
+      sendMediaFile,
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/send image D:\\tmp\\photo.png",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+
+    expect(runCodex).not.toHaveBeenCalled();
+    expect(sendMediaFile).toHaveBeenCalledWith(
+      "user@im.wechat",
+      "image",
+      "D:\\tmp\\photo.png",
+      "ctx-1",
+    );
+    expect(sent.at(-1)).toContain("image sent");
+  });
 });

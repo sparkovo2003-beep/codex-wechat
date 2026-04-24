@@ -12,7 +12,7 @@ import type { EffectiveRunnerConfig } from "./runner-config.js";
 export type RunOnceArgs = {
   peerId: string;
   workdir: string;
-  mode: "read_only";
+  mode: "read_only" | "execute";
   runnerConfig?: EffectiveRunnerConfig;
   history: HistoryEntry[];
   input: string;
@@ -64,7 +64,7 @@ function resolveSpawnPlan(bin: string, args: string[]): SpawnPlan {
 }
 
 function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
-  const prompt = buildReadOnlyPrompt(args.history, args.input);
+  const prompt = buildReadOnlyPrompt(args.history, args.input, args.mode);
   const bin = args.codexBin ?? "codex";
   const timeoutMs = args.timeoutMs ?? args.runnerConfig?.timeoutMs ?? 120000;
   const cmdArgs = [

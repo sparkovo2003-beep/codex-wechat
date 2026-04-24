@@ -29,4 +29,13 @@ describe("buildReadOnlyPrompt", () => {
     expect(prompt).not.toContain("[stderr]");
     expect(prompt).not.toContain("tokens used");
   });
+
+  it("builds an execute-mode prompt that allows workspace changes", () => {
+    const prompt = buildReadOnlyPrompt([], "create a summary file", "execute");
+
+    expect(prompt).toContain("You are Codex CLI running in execute mode.");
+    expect(prompt).toContain("You may inspect files and directory structure");
+    expect(prompt).toContain("You may run commands and modify files inside the current workdir");
+    expect(prompt).not.toContain("Do not modify files.");
+  });
 });

@@ -14,17 +14,28 @@ function isDiagnosticAssistantEntry(entry: HistoryEntry): boolean {
 export function buildReadOnlyPrompt(
   history: HistoryEntry[],
   input: string,
+  mode: "read_only" | "execute" = "read_only",
 ): string {
-  const preamble = [
-    "You are Codex CLI running in read-only mode.",
-    "You may inspect files and directory structure in the current workdir.",
-    "You may run read-only commands when needed for analysis.",
-    "Do not ask the user to paste directory listings if you can inspect the workspace directly.",
-    "Do not run commands that modify files, install dependencies, or change environment state.",
-    "Do not modify files.",
-    "Do not install dependencies.",
-    "Only analyze the request and answer with plain text.",
-  ].join("\n");
+  const preamble =
+    mode === "execute"
+      ? [
+          "You are Codex CLI running in execute mode.",
+          "You may inspect files and directory structure in the current workdir.",
+          "You may run commands and modify files inside the current workdir when needed.",
+          "Do not ask the user to paste directory listings if you can inspect the workspace directly.",
+          "Do not install dependencies or access paths outside the current workdir unless the user explicitly asks for it.",
+          "Explain what you changed or observed in plain text.",
+        ].join("\n")
+      : [
+          "You are Codex CLI running in read-only mode.",
+          "You may inspect files and directory structure in the current workdir.",
+          "You may run read-only commands when needed for analysis.",
+          "Do not ask the user to paste directory listings if you can inspect the workspace directly.",
+          "Do not run commands that modify files, install dependencies, or change environment state.",
+          "Do not modify files.",
+          "Do not install dependencies.",
+          "Only analyze the request and answer with plain text.",
+        ].join("\n");
 
   const transcript = history
     .filter((entry) => !isDiagnosticAssistantEntry(entry))

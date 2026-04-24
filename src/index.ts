@@ -12,6 +12,7 @@ import {
   waitLogin,
 } from "./weixin/auth.js";
 import { startPollLoop } from "./weixin/poller.js";
+import { sendFileAttachment, sendImageFile } from "./weixin/media.js";
 import {
   isTypingSupported,
   sendText,
@@ -44,6 +45,28 @@ export type MainDeps = {
     text: string,
     contextToken?: string,
   ) => Promise<void>;
+  sendImageFile: (
+    opts: {
+      apiBaseUrl: string;
+      cdnBaseUrl: string;
+      botToken: string;
+      workdir: string;
+    },
+    peerId: string,
+    filePath: string,
+    contextToken?: string,
+  ) => Promise<void>;
+  sendFileAttachment: (
+    opts: {
+      apiBaseUrl: string;
+      cdnBaseUrl: string;
+      botToken: string;
+      workdir: string;
+    },
+    peerId: string,
+    filePath: string,
+    contextToken?: string,
+  ) => Promise<void>;
   isTypingSupported: (opts: {
     apiBaseUrl: string;
     botToken: string;
@@ -72,6 +95,8 @@ const defaultDeps: MainDeps = {
   createRouter,
   runCodexOnce,
   sendText,
+  sendImageFile,
+  sendFileAttachment,
   isTypingSupported,
   sendTyping,
   startPollLoop: async (auth, dataDir, onMessage) => {
@@ -136,6 +161,30 @@ export function createMain(deps: MainDeps = defaultDeps): () => Promise<void> {
           text,
           contextToken,
         ),
+      sendMediaFile: (peerId, kind, filePath, contextToken) =>
+        kind === "image"
+          ? deps.sendImageFile(
+              {
+                apiBaseUrl: auth.apiBaseUrl,
+                cdnBaseUrl: env.weixinCdnBase,
+                botToken: auth.botToken,
+                workdir: env.workdir,
+              },
+              peerId,
+              filePath,
+              contextToken,
+            )
+          : deps.sendFileAttachment(
+              {
+                apiBaseUrl: auth.apiBaseUrl,
+                cdnBaseUrl: env.weixinCdnBase,
+                botToken: auth.botToken,
+                workdir: env.workdir,
+              },
+              peerId,
+              filePath,
+              contextToken,
+            ),
     });
 
     await deps.startPollLoop(auth, env.dataDir, (message) =>

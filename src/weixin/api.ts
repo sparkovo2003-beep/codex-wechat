@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 
 import type {
   GetConfigResponse,
+  GetUploadUrlResponse,
   GetUpdatesResponse,
   LoginStartResponse,
   LoginStatusResponse,
@@ -118,6 +119,32 @@ export function getConfig(opts: {
     {
       ilink_user_id: ilinkUserId,
       context_token: contextToken,
+      base_info: {
+        channel_version: "0.1.0",
+      },
+    },
+    authHeaders(opts.botToken),
+  ).then(assertGatewayOk);
+}
+
+export function getUploadUrl(
+  opts: { apiBaseUrl: string; botToken?: string },
+  params: {
+    filekey: string;
+    media_type: number;
+    to_user_id: string;
+    rawsize: number;
+    rawfilemd5: string;
+    filesize: number;
+    no_need_thumb: boolean;
+    aeskey: string;
+  },
+): Promise<GetUploadUrlResponse> {
+  const url = new URL("/ilink/bot/getuploadurl", opts.apiBaseUrl);
+  return postJson<GetUploadUrlResponse>(
+    url.toString(),
+    {
+      ...params,
       base_info: {
         channel_version: "0.1.0",
       },

@@ -11,7 +11,11 @@ export type ParsedInboundText =
         | { type: "runner_set_timeout"; value: number }
         | { type: "runner_set_verbosity"; value: "low" | "medium" | "high" }
         | { type: "mode_read_only" }
-        | { type: "mode_execute" };
+        | { type: "mode_execute" }
+        | { type: "auth_allow" }
+        | { type: "auth_revoke" }
+        | { type: "send_image"; value: string }
+        | { type: "send_file"; value: string };
     };
 
 function parseSlashCommand(input: string): ParsedInboundText | null {
@@ -77,6 +81,28 @@ function parseSlashCommand(input: string): ParsedInboundText | null {
 
   if (input.trim() === "/mode execute") {
     return { kind: "command", command: { type: "mode_execute" } };
+  }
+
+  if (input.trim() === "/auth allow") {
+    return { kind: "command", command: { type: "auth_allow" } };
+  }
+
+  if (input.trim() === "/auth revoke") {
+    return { kind: "command", command: { type: "auth_revoke" } };
+  }
+
+  if (input.startsWith("/send image ")) {
+    const value = input.slice("/send image ".length).trim();
+    return value
+      ? { kind: "command", command: { type: "send_image", value } }
+      : { kind: "invalid_command", message: "image path is required" };
+  }
+
+  if (input.startsWith("/send file ")) {
+    const value = input.slice("/send file ".length).trim();
+    return value
+      ? { kind: "command", command: { type: "send_file", value } }
+      : { kind: "invalid_command", message: "file path is required" };
   }
 
   return null;

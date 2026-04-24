@@ -33,6 +33,8 @@ describe("createMain", () => {
       status: "ok",
       finalText: "ok",
     });
+    const sendImageFile = vi.fn().mockResolvedValue(undefined);
+    const sendFileAttachment = vi.fn().mockResolvedValue(undefined);
     const isTypingSupported = vi.fn().mockResolvedValue(true);
     const sendTyping = vi.fn().mockResolvedValue(undefined);
     const sendText = vi.fn().mockResolvedValue(undefined);
@@ -57,6 +59,12 @@ describe("createMain", () => {
           sendText: (
             peerId: string,
             text: string,
+            contextToken?: string,
+          ) => Promise<void>;
+          sendMediaFile?: (
+            peerId: string,
+            kind: "image" | "file",
+            filePath: string,
             contextToken?: string,
           ) => Promise<void>;
         }
@@ -96,6 +104,8 @@ describe("createMain", () => {
       createRouter,
       runCodexOnce,
       sendText,
+      sendImageFile,
+      sendFileAttachment,
       isTypingSupported,
       sendTyping,
       startPollLoop,
@@ -161,6 +171,24 @@ describe("createMain", () => {
       "reply",
       "ctx-1",
     );
+
+    await capturedRouterDeps?.sendMediaFile?.(
+      "user@im.wechat",
+      "image",
+      "artifacts\\diagram.png",
+      "ctx-2",
+    );
+    expect(sendImageFile).toHaveBeenCalledWith(
+      {
+        apiBaseUrl: auth.apiBaseUrl,
+        cdnBaseUrl: env.weixinCdnBase,
+        botToken: auth.botToken,
+        workdir: env.workdir,
+      },
+      "user@im.wechat",
+      "artifacts\\diagram.png",
+      "ctx-2",
+    );
   });
 
   it("starts login and saves auth before polling when no saved auth exists", async () => {
@@ -188,6 +216,8 @@ describe("createMain", () => {
       qrcodeUrl: "https://example.com/qr",
     });
     const waitLogin = vi.fn().mockResolvedValue(auth);
+    const sendImageFile = vi.fn().mockResolvedValue(undefined);
+    const sendFileAttachment = vi.fn().mockResolvedValue(undefined);
     const isTypingSupported = vi.fn().mockResolvedValue(true);
     const sendTyping = vi.fn().mockResolvedValue(undefined);
     const startPollLoop = vi.fn().mockResolvedValue(undefined);
@@ -201,6 +231,8 @@ describe("createMain", () => {
       createRouter: vi.fn(() => ({ handleInbound: vi.fn() })),
       runCodexOnce: vi.fn(),
       sendText: vi.fn(),
+      sendImageFile,
+      sendFileAttachment,
       isTypingSupported,
       sendTyping,
       startPollLoop,

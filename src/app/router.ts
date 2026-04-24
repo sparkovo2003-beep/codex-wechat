@@ -30,6 +30,12 @@ export type RouterDeps = {
     text: string,
     contextToken?: string,
   ) => Promise<void>;
+  sendMediaFile?: (
+    peerId: string,
+    kind: "image" | "file",
+    filePath: string,
+    contextToken?: string,
+  ) => Promise<void>;
 };
 
 async function applyCommand(
@@ -56,7 +62,29 @@ async function applyCommand(
   }
 
   if (command.type === "mode_execute") {
-    return "execute mode is not enabled yet";
+    if (!session.executionAuthorized) {
+      return "execute mode requires explicit authorization first; send /auth allow to enable it for this contact";
+    }
+
+    await saveSession(dataDir, { ...session, mode: "execute" });
+    return "mode set to execute";
+  }
+
+  if (command.type === "auth_allow") {
+    await saveSession(dataDir, {
+      ...session,
+      executionAuthorized: true,
+    });
+    return "execution authorized for this contact";
+  }
+
+  if (command.type === "auth_revoke") {
+    await saveSession(dataDir, {
+      ...session,
+      executionAuthorized: false,
+      mode: "read_only",
+    });
+    return "execution authorization revoked; mode set to read_only";
   }
 
   const nextOverrides = validateRunnerOverrides({
@@ -123,6 +151,26 @@ export default function createRouter(deps: RouterDeps) {
         }
 
         if (parsed.kind === "command") {
+          if (parsed.command.type === "send_image" || parsed.command.type === "send_file") {
+            if (!deps.sendMediaFile) {
+              throw new Error("sendMediaFile unavailable");
+            }
+
+            const kind = parsed.command.type === "send_image" ? "image" : "file";
+            await deps.sendMediaFile(
+              message.peerId,
+              kind,
+              parsed.command.value,
+              message.contextToken,
+            );
+            await deps.sendText(
+              message.peerId,
+              `${kind} sent`,
+              message.contextToken,
+            );
+            return;
+          }
+
           const reply = await applyCommand(
             deps.dataDir,
             message.peerId,
@@ -157,7 +205,7 @@ export default function createRouter(deps: RouterDeps) {
             deps.runCodex({
               peerId: message.peerId,
               workdir: "",
-              mode: "read_only",
+              mode: session.mode,
               runnerConfig: effectiveRunnerConfig,
               history: session.history,
               input: parsed.text,

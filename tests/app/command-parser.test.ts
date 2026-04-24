@@ -30,4 +30,28 @@ describe("parseInboundText", () => {
       message: "timeout must be a positive integer in milliseconds",
     });
   });
+
+  it("parses execution authorization commands", () => {
+    expect(parseInboundText("/auth allow")).toEqual({
+      kind: "command",
+      command: { type: "auth_allow" },
+    });
+
+    expect(parseInboundText("/auth revoke")).toEqual({
+      kind: "command",
+      command: { type: "auth_revoke" },
+    });
+  });
+
+  it("parses media send commands with the remaining text as the file path", () => {
+    expect(parseInboundText("/send image D:\\tmp\\hello world.png")).toEqual({
+      kind: "command",
+      command: { type: "send_image", value: "D:\\tmp\\hello world.png" },
+    });
+
+    expect(parseInboundText("/send file docs\\spec.pdf")).toEqual({
+      kind: "command",
+      command: { type: "send_file", value: "docs\\spec.pdf" },
+    });
+  });
 });

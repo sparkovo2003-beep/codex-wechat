@@ -16,7 +16,8 @@ export type RunnerOverrides = {
 export type SessionRecord = {
   peerId: string;
   wechatContextToken?: string;
-  mode: "read_only";
+  mode: "read_only" | "execute";
+  executionAuthorized?: boolean;
   runnerConfig?: RunnerOverrides;
   history: HistoryEntry[];
   lastRun: {
