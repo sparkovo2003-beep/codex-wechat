@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+
+import { runCodexOnce } from "../../src/codex/runner.js";
+
+describe("runCodexOnce", () => {
+  it("streams stdout chunks and returns the trimmed final text", async () => {
+    const seenChunks: string[] = [];
+
+    const result = await runCodexOnce({
+      peerId: "user@im.wechat",
+      workdir: process.cwd(),
+      mode: "read_only",
+      history: [],
+      input: "explain this",
+      codexBin: process.execPath,
+      codexArgs: [
+        "-e",
+        [
+          "const prompt = process.argv[1] ?? '';",
+          "process.stdout.write('first chunk\\n\\n');",
+          "process.stdout.write(prompt);",
+        ].join(" "),
+      ],
+      onChunk: async (chunk) => {
+        seenChunks.push(chunk);
+      },
+    });
+
+    expect(result.status).toBe("ok");
+    expect(result.finalText).toContain("first chunk");
+    expect(result.finalText).toContain("USER: explain this");
+    expect(seenChunks.join("")).toContain("USER: explain this");
+  });
+
+  it("captures stderr and returns error status for non-zero exits", async () => {
+    const result = await runCodexOnce({
+      peerId: "user@im.wechat",
+      workdir: process.cwd(),
+      mode: "read_only",
+      history: [],
+      input: "explain this",
+      codexBin: process.execPath,
+      codexArgs: [
+        "-e",
+        [
+          "process.stdout.write('partial output\\n');",
+          "process.stderr.write('boom\\n');",
+          "process.exit(2);",
+        ].join(" "),
+      ],
+      onChunk: async () => {},
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.finalText).toContain("partial output");
+    expect(result.finalText).toContain("[stderr]");
+    expect(result.finalText).toContain("boom");
+  });
+
+  it("returns timeout when the child process exceeds the deadline", async () => {
+    const result = await runCodexOnce({
+      peerId: "user@im.wechat",
+      workdir: process.cwd(),
+      mode: "read_only",
+      history: [],
+      input: "explain this",
+      codexBin: process.execPath,
+      codexArgs: [
+        "-e",
+        [
+          "process.stdout.write('before timeout\\n', () => {",
+          "  setInterval(() => {}, 1000);",
+          "});",
+        ].join(" "),
+      ],
+      timeoutMs: 50,
+      onChunk: async () => {},
+    });
+
+    expect(result.status).toBe("timeout");
+  });
+});
