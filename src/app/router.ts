@@ -23,18 +23,22 @@ export default function createRouter(deps: RouterDeps) {
   return {
     async handleInbound(message: InboundTextMessage): Promise<void> {
       if (!queue.acquire(message.peerId)) {
+        await upsertSession(deps.dataDir, message.peerId, {
+          wechatContextToken: message.contextToken,
+        });
         queue.enqueue(message.peerId, message.text);
         return;
       }
 
       const startedAt = Date.now();
-      const session =
-        (await loadSession(deps.dataDir, message.peerId)) ??
-        (await upsertSession(deps.dataDir, message.peerId, {
-          wechatContextToken: message.contextToken,
-        }));
 
       try {
+        const session =
+          (await loadSession(deps.dataDir, message.peerId)) ??
+          (await upsertSession(deps.dataDir, message.peerId, {
+            wechatContextToken: message.contextToken,
+          }));
+
         await deps.sendText(
           message.peerId,
           "Received, processing.",
@@ -59,10 +63,13 @@ export default function createRouter(deps: RouterDeps) {
           }),
         );
         const finishedAt = Date.now();
+        const latestContextToken =
+          (await loadSession(deps.dataDir, message.peerId))?.wechatContextToken ??
+          message.contextToken;
 
         await saveSession(deps.dataDir, {
           ...session,
-          wechatContextToken: message.contextToken,
+          wechatContextToken: latestContextToken,
           history: [
             ...session.history,
             { role: "user", text: message.text, ts: startedAt },
@@ -82,13 +89,19 @@ export default function createRouter(deps: RouterDeps) {
           message.contextToken,
         );
 
+        const session =
+          (await loadSession(deps.dataDir, message.peerId)) ??
+          (await upsertSession(deps.dataDir, message.peerId, {
+            wechatContextToken: message.contextToken,
+          }));
+        const latestContextToken = session.wechatContextToken ?? message.contextToken;
         const status: RunOnceResult["status"] =
           err instanceof Error && /timeout/i.test(err.message) ? "timeout" : "error";
         const finishedAt = Date.now();
 
         await saveSession(deps.dataDir, {
           ...session,
-          wechatContextToken: message.contextToken,
+          wechatContextToken: latestContextToken,
           history: [
             ...session.history,
             { role: "user", text: message.text, ts: startedAt },
@@ -106,7 +119,13 @@ export default function createRouter(deps: RouterDeps) {
         const pending = queue.drain(message.peerId);
 
         if (pending) {
-          await this.handleInbound({ ...message, text: pending });
+          const latestSession = await loadSession(deps.dataDir, message.peerId);
+
+          await this.handleInbound({
+            ...message,
+            text: pending,
+            contextToken: latestSession?.wechatContextToken ?? message.contextToken,
+          });
         }
       }
     },
