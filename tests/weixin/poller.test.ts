@@ -8,6 +8,9 @@ import {
   extractTextMessages,
   handlePollResponse,
   loadSyncBuf,
+  resolveNextSyncBuf,
+  saveSyncBuf,
+  startPollLoop,
 } from "../../src/weixin/poller.js";
 
 const tempRoots: string[] = [];
@@ -124,5 +127,57 @@ describe("weixin poller", () => {
     ).rejects.toThrow("boom");
 
     await expect(loadSyncBuf(tempRoot)).resolves.toBe("");
+  });
+
+  it("resolveNextSyncBuf keeps the previous cursor when no new cursor is returned", () => {
+    expect(resolveNextSyncBuf("buf-prev", "")).toBe("buf-prev");
+  });
+
+  it("startPollLoop retains the previous cursor when a response has no new cursor", async () => {
+    const tempRoot = await makeTempRoot();
+    const stop = new Error("stop-loop");
+    const getUpdates = vi.fn();
+    const sleep = vi.fn().mockRejectedValue(stop);
+    let callCount = 0;
+    getUpdates.mockImplementation(async (_opts, getUpdatesBuf) => {
+      callCount += 1;
+
+      if (callCount === 1) {
+        expect(getUpdatesBuf).toBe("buf-prev");
+        return {
+          msgs: [
+            {
+              from_user_id: "user-1@im.wechat",
+              item_list: [{ type: 1, text_item: { text: "hello" } }],
+            },
+          ],
+        };
+      }
+
+      expect(callCount).toBe(2);
+      expect(getUpdatesBuf).toBe("buf-prev");
+      throw stop;
+    });
+
+    vi.resetModules();
+    vi.doMock("../../src/weixin/api.js", () => ({ getUpdates }));
+    vi.doMock("../../src/util/time.js", () => ({ sleep }));
+
+    const poller = await import("../../src/weixin/poller.js");
+    await poller.saveSyncBuf(tempRoot, "buf-prev");
+
+    await expect(
+      poller.startPollLoop(
+        {
+          apiBaseUrl: "https://ilinkai.weixin.qq.com",
+          botToken: "token-1",
+          accountId: "bot@im.bot",
+        },
+        tempRoot,
+        async () => {},
+      ),
+    ).rejects.toThrow("stop-loop");
+
+    expect(getUpdates).toHaveBeenCalledTimes(2);
   });
 });

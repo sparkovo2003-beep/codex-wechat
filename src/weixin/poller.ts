@@ -34,7 +34,7 @@ function asInboundTextMessage(
   const item = message.item_list?.[0];
   const text = item?.text_item?.text;
 
-  if (!message.from_user_id || typeof text !== "string") {
+  if (typeof message.from_user_id !== "string" || typeof text !== "string") {
     return null;
   }
 
@@ -81,6 +81,13 @@ export async function handlePollResponse(
   return resp.get_updates_buf;
 }
 
+export function resolveNextSyncBuf(
+  previousBuf: string,
+  nextBuf: string,
+): string {
+  return nextBuf || previousBuf;
+}
+
 export async function startPollLoop(
   auth: SavedAuth,
   dataDir: string,
@@ -98,7 +105,10 @@ export async function startPollLoop(
         getUpdatesBuf,
       );
 
-      getUpdatesBuf = await handlePollResponse(dataDir, response, onMessage);
+      getUpdatesBuf = resolveNextSyncBuf(
+        getUpdatesBuf,
+        await handlePollResponse(dataDir, response, onMessage),
+      );
     } catch {
       await sleep(2000);
     }
