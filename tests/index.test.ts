@@ -16,6 +16,9 @@ describe("createMain", () => {
       codexBin: "codex",
       codexArgs: ["exec", "--json"],
       codexTimeoutMs: 120000,
+      codexProfile: "default",
+      codexModel: "gpt-5.4-mini",
+      codexVerbosity: "medium" as const,
     };
     const auth = {
       apiBaseUrl: "https://confirmed.weixin.qq.com",
@@ -30,6 +33,8 @@ describe("createMain", () => {
       status: "ok",
       finalText: "ok",
     });
+    const isTypingSupported = vi.fn().mockResolvedValue(true);
+    const sendTyping = vi.fn().mockResolvedValue(undefined);
     const sendText = vi.fn().mockResolvedValue(undefined);
     const routerHandleInbound = vi.fn().mockResolvedValue(undefined);
     let capturedRouterDeps:
@@ -39,6 +44,12 @@ describe("createMain", () => {
             peerId: string;
             workdir: string;
             mode: "read_only";
+            runnerConfig: {
+              profile?: string;
+              model?: string;
+              timeoutMs: number;
+              verbosity: "low" | "medium" | "high";
+            };
             history: [];
             input: string;
             onChunk: (chunk: string) => Promise<void>;
@@ -85,6 +96,8 @@ describe("createMain", () => {
       createRouter,
       runCodexOnce,
       sendText,
+      isTypingSupported,
+      sendTyping,
       startPollLoop,
       logError: vi.fn(),
       exit: unexpectedExit,
@@ -110,6 +123,12 @@ describe("createMain", () => {
       peerId: "user@im.wechat",
       workdir: "",
       mode: "read_only",
+      runnerConfig: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
       history: [],
       input: "explain this",
       onChunk: async () => {},
@@ -121,6 +140,12 @@ describe("createMain", () => {
       history: [],
       input: "explain this",
       onChunk: expect.any(Function),
+      runnerConfig: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
       codexBin: env.codexBin,
       codexArgs: env.codexArgs,
       timeoutMs: env.codexTimeoutMs,
@@ -147,6 +172,9 @@ describe("createMain", () => {
       codexBin: "codex",
       codexArgs: ["exec"],
       codexTimeoutMs: 120000,
+      codexProfile: "default",
+      codexModel: "gpt-5.4-mini",
+      codexVerbosity: "medium" as const,
     };
     const auth = {
       apiBaseUrl: "https://confirmed.weixin.qq.com",
@@ -160,6 +188,8 @@ describe("createMain", () => {
       qrcodeUrl: "https://example.com/qr",
     });
     const waitLogin = vi.fn().mockResolvedValue(auth);
+    const isTypingSupported = vi.fn().mockResolvedValue(true);
+    const sendTyping = vi.fn().mockResolvedValue(undefined);
     const startPollLoop = vi.fn().mockResolvedValue(undefined);
 
     const main = createMain({
@@ -171,6 +201,8 @@ describe("createMain", () => {
       createRouter: vi.fn(() => ({ handleInbound: vi.fn() })),
       runCodexOnce: vi.fn(),
       sendText: vi.fn(),
+      isTypingSupported,
+      sendTyping,
       startPollLoop,
       logError: vi.fn(),
       exit: unexpectedExit,

@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 
+import { logger } from "../util/logger.js";
 import { buildReadOnlyPrompt } from "./prompt.js";
+import { toCodexDynamicArgs } from "./runner-config.js";
 
 import type { HistoryEntry } from "../session/types.js";
 import type { EffectiveRunnerConfig } from "./runner-config.js";
@@ -23,11 +25,23 @@ export type RunOnceResult = {
   finalText: string;
 };
 
-export async function runCodexOnce(args: RunOnceArgs): Promise<RunOnceResult> {
+function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
   const prompt = buildReadOnlyPrompt(args.history, args.input);
   const bin = args.codexBin ?? "codex";
-  const cmdArgs = [...(args.codexArgs ?? ["exec"]), prompt];
-  const timeoutMs = args.timeoutMs ?? 120000;
+  const timeoutMs = args.timeoutMs ?? args.runnerConfig?.timeoutMs ?? 120000;
+  const cmdArgs = [
+    ...(args.codexArgs ?? ["exec"]),
+    ...(args.runnerConfig ? toCodexDynamicArgs(args.runnerConfig) : []),
+    prompt,
+  ];
+
+  logger.info("codex_runner_start", {
+    peerId: args.peerId,
+    timeoutMs,
+    profile: args.runnerConfig?.profile ?? null,
+    model: args.runnerConfig?.model ?? null,
+    verbosity: args.runnerConfig?.verbosity ?? null,
+  });
 
   return new Promise<RunOnceResult>((resolve, reject) => {
     const child = spawn(bin, cmdArgs, {
@@ -81,6 +95,10 @@ export async function runCodexOnce(args: RunOnceArgs): Promise<RunOnceResult> {
     child.stderr?.on("data", (chunk: string | Buffer) => {
       const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
       finalText += `\n[stderr]\n${text}`;
+      logger.warn("codex_runner_stderr", {
+        peerId: args.peerId,
+        bytes: text.length,
+      });
     });
 
     child.on("error", (error) => {
@@ -90,6 +108,12 @@ export async function runCodexOnce(args: RunOnceArgs): Promise<RunOnceResult> {
     child.on("close", (code) => {
       streamWork
         .then(() => {
+          logger.info("codex_runner_exit", {
+            peerId: args.peerId,
+            code: code ?? -1,
+            timedOut,
+          });
+
           if (timedOut) {
             finish({ status: "timeout", finalText: finalText.trim() });
             return;
@@ -107,4 +131,18 @@ export async function runCodexOnce(args: RunOnceArgs): Promise<RunOnceResult> {
         });
     });
   });
+}
+
+export async function runCodexOnce(args: RunOnceArgs): Promise<RunOnceResult> {
+  try {
+    return await runChild(args);
+  } catch (error) {
+    logger.warn("codex_runner_retry", {
+      peerId: args.peerId,
+      error: error instanceof Error ? error.message : String(error),
+      attempt: 2,
+    });
+
+    return runChild(args);
+  }
 }

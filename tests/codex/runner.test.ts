@@ -79,4 +79,36 @@ describe("runCodexOnce", () => {
 
     expect(result.status).toBe("timeout");
   });
+
+  it("adds controlled dynamic args before the prompt", async () => {
+    let argv = "";
+
+    const result = await runCodexOnce({
+      peerId: "user@im.wechat",
+      workdir: process.cwd(),
+      mode: "read_only",
+      runnerConfig: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "high",
+      },
+      history: [],
+      input: "explain this",
+      codexBin: process.execPath,
+      codexArgs: [
+        "-e",
+        "process.stdout.write(process.argv.slice(1).join('|'));",
+        "--",
+      ],
+      onChunk: async (chunk) => {
+        argv += chunk;
+      },
+    });
+
+    expect(result.status).toBe("ok");
+    expect(argv).toContain("--profile|default");
+    expect(argv).toContain("--model|gpt-5.4-mini");
+    expect(argv).toContain("--verbosity|high");
+  });
 });

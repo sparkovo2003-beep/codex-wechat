@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 
+import { createTypingController } from "./app/typing.js";
 import createRouter from "./app/router.js";
 import { runnerDefaultsFromEnv } from "./codex/runner-config.js";
 import { loadEnv } from "./config/env.js";
@@ -11,7 +12,11 @@ import {
   waitLogin,
 } from "./weixin/auth.js";
 import { startPollLoop } from "./weixin/poller.js";
-import { sendText } from "./weixin/sender.js";
+import {
+  isTypingSupported,
+  sendText,
+  sendTyping,
+} from "./weixin/sender.js";
 
 import type { AppEnv } from "./config/env.js";
 import type { RouterDeps } from "./app/router.js";
@@ -39,6 +44,16 @@ export type MainDeps = {
     text: string,
     contextToken?: string,
   ) => Promise<void>;
+  isTypingSupported: (opts: {
+    apiBaseUrl: string;
+    botToken: string;
+  }) => Promise<boolean>;
+  sendTyping: (
+    opts: { apiBaseUrl: string; botToken: string },
+    peerId: string,
+    command: "Typing" | "Cancel",
+    contextToken?: string,
+  ) => Promise<void>;
   startPollLoop: (
     auth: SavedAuth,
     dataDir: string,
@@ -57,6 +72,8 @@ const defaultDeps: MainDeps = {
   createRouter,
   runCodexOnce,
   sendText,
+  isTypingSupported,
+  sendTyping,
   startPollLoop: async (auth, dataDir, onMessage) => {
     await startPollLoop(auth, dataDir, onMessage);
   },
@@ -80,9 +97,23 @@ export function createMain(deps: MainDeps = defaultDeps): () => Promise<void> {
     const router = deps.createRouter({
       dataDir: env.dataDir,
       runnerDefaults: runnerDefaultsFromEnv(env),
-      typing: {
-        withTyping: async (_peerId, _contextToken, run) => run(),
-      },
+      typing: createTypingController({
+        isTypingSupported: () =>
+          deps.isTypingSupported({
+            apiBaseUrl: auth.apiBaseUrl,
+            botToken: auth.botToken,
+          }),
+        sendTyping: (peerId, command, contextToken) =>
+          deps.sendTyping(
+            {
+              apiBaseUrl: auth.apiBaseUrl,
+              botToken: auth.botToken,
+            },
+            peerId,
+            command,
+            contextToken,
+          ),
+      }),
       runCodex: (args) =>
         deps.runCodexOnce({
           ...args,
