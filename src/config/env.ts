@@ -8,6 +8,9 @@ const EnvSchema = z.object({
   CODEX_BIN: z.string().min(1),
   CODEX_ARGS: z.string().default("exec"),
   CODEX_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  CODEX_PROFILE: z.string().min(1).optional(),
+  CODEX_MODEL: z.string().min(1).optional(),
+  CODEX_VERBOSITY: z.enum(["low", "medium", "high"]).optional(),
 });
 
 export type AppEnv = {
@@ -18,6 +21,9 @@ export type AppEnv = {
   codexBin: string;
   codexArgs: string[];
   codexTimeoutMs: number;
+  codexProfile?: string;
+  codexModel?: string;
+  codexVerbosity?: "low" | "medium" | "high";
 };
 
 export function loadEnv(
@@ -33,5 +39,8 @@ export function loadEnv(
     codexBin: parsed.CODEX_BIN,
     codexArgs: parsed.CODEX_ARGS.split(" ").filter(Boolean),
     codexTimeoutMs: parsed.CODEX_TIMEOUT_MS,
+    codexProfile: parsed.CODEX_PROFILE,
+    codexModel: parsed.CODEX_MODEL,
+    codexVerbosity: parsed.CODEX_VERBOSITY,
   };
 }

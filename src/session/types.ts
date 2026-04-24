@@ -4,10 +4,20 @@ export type HistoryEntry = {
   ts: number;
 };
 
+export type RunnerVerbosity = "low" | "medium" | "high";
+
+export type RunnerOverrides = {
+  profile?: string;
+  model?: string;
+  timeoutMs?: number;
+  verbosity?: RunnerVerbosity;
+};
+
 export type SessionRecord = {
   peerId: string;
   wechatContextToken?: string;
   mode: "read_only";
+  runnerConfig?: RunnerOverrides;
   history: HistoryEntry[];
   lastRun: {
     status: "ok" | "error" | "timeout";

@@ -12,11 +12,17 @@ describe("loadEnv", () => {
       CODEX_BIN: "codex",
       CODEX_ARGS: "exec",
       CODEX_TIMEOUT_MS: "120000",
+      CODEX_PROFILE: "default",
+      CODEX_MODEL: "gpt-5.4-mini",
+      CODEX_VERBOSITY: "medium",
     });
 
     expect(env.workdir).toBe("D:\\wechat-workdir");
     expect(env.dataDir).toBe("D:\\wechat-data");
     expect(env.codexArgs).toEqual(["exec"]);
     expect(env.codexTimeoutMs).toBe(120000);
+    expect(env.codexProfile).toBe("default");
+    expect(env.codexModel).toBe("gpt-5.4-mini");
+    expect(env.codexVerbosity).toBe("medium");
   });
 });
