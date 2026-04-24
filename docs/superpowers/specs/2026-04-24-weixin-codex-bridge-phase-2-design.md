@@ -324,7 +324,7 @@ Command path:
 
 Normal message path:
 
-- startup failure returns a user-facing “Codex CLI failed to start” message
+- startup failure returns a user-facing "Codex CLI failed to start" message
 - timeout returns the existing timeout message
 - non-zero exits return a generic failure message to Weixin and detailed stderr to logs
 - outbound Weixin send failures are logged and do not corrupt session history
