@@ -421,6 +421,39 @@ describe("router", () => {
       "D:\\tmp\\photo.png",
       "ctx-1",
     );
-    expect(sent.at(-1)).toContain("image sent");
+    expect(sent).toEqual([]);
+  });
+
+  it("replies with an error when media sending fails instead of throwing to the poll loop", async () => {
+    const sent: string[] = [];
+    const sendMediaFile = vi.fn().mockRejectedValue(new Error("ENOENT: missing file"));
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex: vi.fn(),
+      sendText: async (_peerId, text) => {
+        sent.push(text);
+      },
+      sendMediaFile,
+    });
+
+    await expect(
+      router.handleInbound({
+        peerId: "user@im.wechat",
+        text: "/send image <D:\\tmp\\missing.png>",
+        contextToken: "ctx-1",
+        nextBuf: "buf-1",
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(sent.at(-1)).toContain("Request failed");
   });
 });

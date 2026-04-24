@@ -88,6 +88,41 @@ describe("weixin media", () => {
     expect(mediaBody.msg.item_list[0]?.image_item.media.aes_key).toEqual(
       expect.any(String),
     );
+    expect(mediaBody.msg.item_list[0]?.image_item.media.aes_key).toHaveLength(44);
+  });
+
+  it("accepts an absolute path wrapped in angle brackets", async () => {
+    const filePath = await makeTempFile("photo.png", Buffer.from("fake-image"));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ret: 0, upload_param: "upload-param-1" }),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        headers: new Headers({ "x-encrypted-param": "download-param-1" }),
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ret: 0 }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      sendImageFile(
+        {
+          apiBaseUrl: "https://ilinkai.weixin.qq.com",
+          cdnBaseUrl: "https://novac2c.cdn.weixin.qq.com/c2c",
+          botToken: "token-1",
+          workdir: "D:\\微信接入项目",
+        },
+        "user@im.wechat",
+        `<${filePath}>`,
+        "ctx-1",
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("uploads and sends a file attachment message", async () => {

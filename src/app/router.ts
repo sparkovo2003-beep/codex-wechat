@@ -151,37 +151,40 @@ export default function createRouter(deps: RouterDeps) {
         }
 
         if (parsed.kind === "command") {
-          if (parsed.command.type === "send_image" || parsed.command.type === "send_file") {
-            if (!deps.sendMediaFile) {
-              throw new Error("sendMediaFile unavailable");
-            }
+          try {
+            if (parsed.command.type === "send_image" || parsed.command.type === "send_file") {
+              if (!deps.sendMediaFile) {
+                throw new Error("sendMediaFile unavailable");
+              }
 
-            const kind = parsed.command.type === "send_image" ? "image" : "file";
+              const kind = parsed.command.type === "send_image" ? "image" : "file";
             await deps.sendMediaFile(
               message.peerId,
               kind,
               parsed.command.value,
               message.contextToken,
             );
-            await deps.sendText(
-              message.peerId,
-              `${kind} sent`,
-              message.contextToken,
-            );
             return;
           }
 
-          const reply = await applyCommand(
-            deps.dataDir,
-            message.peerId,
-            deps.runnerDefaults,
-            parsed.command,
-          );
-          logger.info("router_command_reply", {
-            peerId: message.peerId,
-            reply,
-          });
-          await deps.sendText(message.peerId, reply, message.contextToken);
+            const reply = await applyCommand(
+              deps.dataDir,
+              message.peerId,
+              deps.runnerDefaults,
+              parsed.command,
+            );
+            logger.info("router_command_reply", {
+              peerId: message.peerId,
+              reply,
+            });
+            await deps.sendText(message.peerId, reply, message.contextToken);
+          } catch (err) {
+            await deps.sendText(
+              message.peerId,
+              errorMessage(err),
+              message.contextToken,
+            );
+          }
           return;
         }
 

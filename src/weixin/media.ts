@@ -16,7 +16,7 @@ export type MediaSendOptions = {
 
 type UploadedMedia = {
   encryptedQueryParam: string;
-  aesKeyBase64: string;
+  aesKeyHex: string;
   plaintextSize: number;
   ciphertextSize: number;
 };
@@ -39,7 +39,14 @@ function buildCdnUploadUrl(
 }
 
 function resolveMediaPath(workdir: string, filePath: string): string {
-  return path.isAbsolute(filePath) ? filePath : path.resolve(workdir, filePath);
+  const trimmed = filePath.trim();
+  const unwrapped =
+    (trimmed.startsWith("<") && trimmed.endsWith(">")) ||
+    (trimmed.startsWith("\"") && trimmed.endsWith("\""))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed;
+
+  return path.isAbsolute(unwrapped) ? unwrapped : path.resolve(workdir, unwrapped);
 }
 
 async function uploadMedia(
@@ -55,6 +62,7 @@ async function uploadMedia(
   const filesize = aesEcbPaddedSize(rawsize);
   const filekey = randomBytes(16).toString("hex");
   const aeskey = randomBytes(16);
+  const aesKeyHex = aeskey.toString("hex");
 
   const upload = await getUploadUrl(
     {
@@ -69,7 +77,7 @@ async function uploadMedia(
       rawfilemd5,
       filesize,
       no_need_thumb: true,
-      aeskey: aeskey.toString("hex"),
+      aeskey: aesKeyHex,
     },
   );
 
@@ -103,7 +111,7 @@ async function uploadMedia(
 
   return {
     encryptedQueryParam,
-    aesKeyBase64: aeskey.toString("base64"),
+    aesKeyHex,
     plaintextSize: rawsize,
     ciphertextSize: ciphertext.length,
   };
@@ -171,7 +179,7 @@ export async function sendImageFile(
       image_item: {
         media: {
           encrypt_query_param: uploaded.encryptedQueryParam,
-          aes_key: uploaded.aesKeyBase64,
+          aes_key: Buffer.from(uploaded.aesKeyHex).toString("base64"),
           encrypt_type: 1,
         },
         mid_size: uploaded.ciphertextSize,
@@ -202,7 +210,7 @@ export async function sendFileAttachment(
       file_item: {
         media: {
           encrypt_query_param: uploaded.encryptedQueryParam,
-          aes_key: uploaded.aesKeyBase64,
+          aes_key: Buffer.from(uploaded.aesKeyHex).toString("base64"),
           encrypt_type: 1,
         },
         file_name: path.basename(resolvedPath),
