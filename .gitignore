@@ -1,2 +1,9 @@
 .worktrees/
 node_modules/
+dist/
+data/
+data-qr-relogin/
+*.log
+*.local
+Thumbs.db
+报名照片.jpg
