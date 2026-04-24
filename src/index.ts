@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 import createRouter from "./app/router.js";
+import { runnerDefaultsFromEnv } from "./codex/runner-config.js";
 import { loadEnv } from "./config/env.js";
 import { runCodexOnce } from "./codex/runner.js";
 import {
@@ -78,6 +79,10 @@ export function createMain(deps: MainDeps = defaultDeps): () => Promise<void> {
 
     const router = deps.createRouter({
       dataDir: env.dataDir,
+      runnerDefaults: runnerDefaultsFromEnv(env),
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
       runCodex: (args) =>
         deps.runCodexOnce({
           ...args,

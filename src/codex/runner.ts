@@ -3,11 +3,13 @@ import { spawn } from "node:child_process";
 import { buildReadOnlyPrompt } from "./prompt.js";
 
 import type { HistoryEntry } from "../session/types.js";
+import type { EffectiveRunnerConfig } from "./runner-config.js";
 
 export type RunOnceArgs = {
   peerId: string;
   workdir: string;
   mode: "read_only";
+  runnerConfig?: EffectiveRunnerConfig;
   history: HistoryEntry[];
   input: string;
   onChunk: (chunk: string) => Promise<void> | void;

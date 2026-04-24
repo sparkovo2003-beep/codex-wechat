@@ -30,6 +30,15 @@ describe("router", () => {
     const sent: Array<{ text: string; contextToken?: string }> = [];
     const router = createRouter({
       dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
       runCodex: async ({ onChunk }) => {
         await onChunk("first paragraph\n\nsecond paragraph");
         return {
@@ -64,6 +73,15 @@ describe("router", () => {
 
     const router = createRouter({
       dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
       runCodex: async ({ input, onChunk }) => {
         if (input === "first") {
           firstRunEntered();
@@ -116,6 +134,15 @@ describe("router", () => {
 
     const router = createRouter({
       dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
       runCodex,
       sendText: async () => {},
     });
@@ -140,5 +167,74 @@ describe("router", () => {
 
     expect(loadSessionSpy).toHaveBeenCalledTimes(3);
     expect(runCodex).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates per-contact runner overrides without invoking Codex", async () => {
+    const sent: string[] = [];
+    const runCodex = vi.fn();
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex,
+      sendText: async (_peerId, text) => {
+        sent.push(text);
+      },
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/runner model gpt-5.4",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+
+    expect(runCodex).not.toHaveBeenCalled();
+    expect(sent[0]).toContain("model");
+  });
+
+  it("passes the effective runner config into Codex for normal chat", async () => {
+    let capturedModel = "";
+    const router = createRouter({
+      dataDir: await makeDataDir(),
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex: async ({ runnerConfig, onChunk }) => {
+        capturedModel = runnerConfig?.model ?? "";
+        await onChunk("ok");
+        return { status: "ok", finalText: "ok" };
+      },
+      sendText: async () => {},
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "/runner model gpt-5.4",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "explain this",
+      contextToken: "ctx-2",
+      nextBuf: "buf-2",
+    });
+
+    expect(capturedModel).toBe("gpt-5.4");
   });
 });

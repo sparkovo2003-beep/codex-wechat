@@ -1,14 +1,27 @@
 import chunkForWeixin from "../codex/stream-parser.js";
+import { parseInboundText } from "./command-parser.js";
+import { resolveRunnerConfig, validateRunnerOverrides } from "../codex/runner-config.js";
 import ContactQueue from "../session/queue.js";
 import { loadSession, saveSession, upsertSession } from "../session/store.js";
 import { errorMessage } from "./fault-guard.js";
-import { withTyping } from "./typing.js";
 
 import type { RunOnceArgs, RunOnceResult } from "../codex/runner.js";
+import type { ParsedInboundText } from "./command-parser.js";
+import type { EffectiveRunnerConfig } from "../codex/runner-config.js";
 import type { InboundTextMessage } from "../weixin/poller.js";
+
+type ParsedCommand = Extract<ParsedInboundText, { kind: "command" }>["command"];
 
 export type RouterDeps = {
   dataDir: string;
+  runnerDefaults: EffectiveRunnerConfig;
+  typing: {
+    withTyping<T>(
+      peerId: string,
+      contextToken: string | undefined,
+      run: () => Promise<T>,
+    ): Promise<T>;
+  };
   runCodex: (args: RunOnceArgs) => Promise<RunOnceResult>;
   sendText: (
     peerId: string,
@@ -16,6 +29,60 @@ export type RouterDeps = {
     contextToken?: string,
   ) => Promise<void>;
 };
+
+async function applyCommand(
+  dataDir: string,
+  peerId: string,
+  defaults: EffectiveRunnerConfig,
+  command: ParsedCommand,
+): Promise<string> {
+  const session = await upsertSession(dataDir, peerId, {});
+
+  if (command.type === "runner_show") {
+    const effective = resolveRunnerConfig(defaults, session.runnerConfig);
+    return JSON.stringify(effective);
+  }
+
+  if (command.type === "runner_reset") {
+    await saveSession(dataDir, { ...session, runnerConfig: {} });
+    return "runner config reset";
+  }
+
+  if (command.type === "mode_read_only") {
+    await saveSession(dataDir, { ...session, mode: "read_only" });
+    return "mode set to read_only";
+  }
+
+  if (command.type === "mode_execute") {
+    return "execute mode is not enabled yet";
+  }
+
+  const nextOverrides = validateRunnerOverrides({
+    ...(session.runnerConfig ?? {}),
+    ...(command.type === "runner_set_model" ? { model: command.value } : {}),
+    ...(command.type === "runner_set_profile" ? { profile: command.value } : {}),
+    ...(command.type === "runner_set_timeout" ? { timeoutMs: command.value } : {}),
+    ...(command.type === "runner_set_verbosity"
+      ? { verbosity: command.value }
+      : {}),
+  });
+
+  await saveSession(dataDir, { ...session, runnerConfig: nextOverrides });
+
+  if (command.type === "runner_set_model") {
+    return `runner model set to ${command.value}`;
+  }
+
+  if (command.type === "runner_set_profile") {
+    return `runner profile set to ${command.value}`;
+  }
+
+  if (command.type === "runner_set_timeout") {
+    return `runner timeout set to ${command.value}`;
+  }
+
+  return `runner verbosity set to ${command.value}`;
+}
 
 export default function createRouter(deps: RouterDeps) {
   const queue = new ContactQueue();
@@ -38,6 +105,28 @@ export default function createRouter(deps: RouterDeps) {
           (await upsertSession(deps.dataDir, message.peerId, {
             wechatContextToken: message.contextToken,
           }));
+        const parsed = parseInboundText(message.text);
+
+        if (parsed.kind === "invalid_command") {
+          await deps.sendText(
+            message.peerId,
+            parsed.message,
+            message.contextToken,
+          );
+          return;
+        }
+
+        if (parsed.kind === "command") {
+          const reply = await applyCommand(
+            deps.dataDir,
+            message.peerId,
+            deps.runnerDefaults,
+            parsed.command,
+          );
+          await deps.sendText(message.peerId, reply, message.contextToken);
+          return;
+        }
+
         try {
           await deps.sendText(
             message.peerId,
@@ -46,13 +135,21 @@ export default function createRouter(deps: RouterDeps) {
           );
 
           const seenChunks: string[] = [];
-          const result = await withTyping(() =>
+          const effectiveRunnerConfig = resolveRunnerConfig(
+            deps.runnerDefaults,
+            session.runnerConfig,
+          );
+          const result = await deps.typing.withTyping(
+            message.peerId,
+            message.contextToken,
+            () =>
             deps.runCodex({
               peerId: message.peerId,
               workdir: "",
               mode: "read_only",
+              runnerConfig: effectiveRunnerConfig,
               history: session.history,
-              input: message.text,
+              input: parsed.text,
               onChunk: async (chunk) => {
                 seenChunks.push(chunk);
 
@@ -72,7 +169,7 @@ export default function createRouter(deps: RouterDeps) {
             wechatContextToken: latestContextToken,
             history: [
               ...session.history,
-              { role: "user", text: message.text, ts: startedAt },
+              { role: "user", text: parsed.text, ts: startedAt },
               { role: "assistant", text: result.finalText, ts: finishedAt },
             ],
             lastRun: {
@@ -103,7 +200,7 @@ export default function createRouter(deps: RouterDeps) {
             wechatContextToken: latestContextToken,
             history: [
               ...session.history,
-              { role: "user", text: message.text, ts: startedAt },
+              { role: "user", text: parsed.text, ts: startedAt },
             ],
             lastRun: {
               status,
