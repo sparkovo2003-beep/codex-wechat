@@ -237,4 +237,65 @@ describe("router", () => {
 
     expect(capturedModel).toBe("gpt-5.4");
   });
+
+  it("sanitizes bridge-visible Codex output before sending and persisting it", async () => {
+    const dataDir = await makeDataDir();
+    const sent: string[] = [];
+    const router = createRouter({
+      dataDir,
+      runnerDefaults: {
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 120000,
+        verbosity: "medium",
+      },
+      typing: {
+        withTyping: async (_peerId, _contextToken, run) => run(),
+      },
+      runCodex: async ({ onChunk }) => {
+        await onChunk(
+          [
+            "codex",
+            "exec",
+            "succeeded in 10ms:",
+            "最终说明第一段。",
+            "",
+            "tokens used",
+            "12,345",
+          ].join("\n"),
+        );
+        return {
+          status: "ok",
+          finalText: [
+            "codex",
+            "最终说明第一段。",
+            "",
+            "exec",
+            "最终说明第二段。",
+            "",
+            "tokens used",
+            "12,345",
+          ].join("\n"),
+        };
+      },
+      sendText: async (_peerId, text) => {
+        sent.push(text);
+      },
+    });
+
+    await router.handleInbound({
+      peerId: "user@im.wechat",
+      text: "hello",
+      contextToken: "ctx-1",
+      nextBuf: "buf-1",
+    });
+
+    expect(sent.some((text) => text.includes("最终说明第一段。"))).toBe(true);
+    expect(sent.join("\n")).not.toContain("succeeded in");
+    expect(sent.join("\n")).not.toContain("tokens used");
+    expect(sent.join("\n")).not.toContain("\nexec\n");
+
+    const session = await sessionStore.loadSession(dataDir, "user@im.wechat");
+    expect(session?.history.at(-1)?.text).toBe("最终说明第一段。\n\n最终说明第二段。");
+  });
 });

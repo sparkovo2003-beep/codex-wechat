@@ -22,7 +22,11 @@ export type LoginStatusResponse = {
 };
 
 export type GetConfigResponse = {
+  ret?: number;
+  errcode?: number;
+  errmsg?: string;
   send_typing_available?: boolean;
+  typing_ticket?: string;
 };
 
 export type GetUpdatesResponse = {

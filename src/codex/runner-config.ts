@@ -54,15 +54,13 @@ export function resolveRunnerConfig(
 export function toCodexDynamicArgs(config: EffectiveRunnerConfig): string[] {
   const args: string[] = [];
 
-  if (config.profile) {
+  if (config.profile && config.profile !== "default") {
     args.push("--profile", config.profile);
   }
 
   if (config.model) {
     args.push("--model", config.model);
   }
-
-  args.push("--verbosity", config.verbosity);
 
   return args;
 }

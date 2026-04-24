@@ -38,18 +38,27 @@ describe("resolveRunnerConfig", () => {
   it("maps effective settings into controlled CLI args", () => {
     expect(
       toCodexDynamicArgs({
-        profile: "default",
+        profile: "custom",
         model: "gpt-5.4-mini",
         timeoutMs: 180000,
         verbosity: "low",
       }),
     ).toEqual([
       "--profile",
-      "default",
+      "custom",
       "--model",
       "gpt-5.4-mini",
-      "--verbosity",
-      "low",
     ]);
+  });
+
+  it("treats the default profile as the CLI default and does not pass it through", () => {
+    expect(
+      toCodexDynamicArgs({
+        profile: "default",
+        model: "gpt-5.4-mini",
+        timeoutMs: 180000,
+        verbosity: "medium",
+      }),
+    ).toEqual(["--model", "gpt-5.4-mini"]);
   });
 });

@@ -1,30 +1,30 @@
 import { logger } from "../util/logger.js";
 
 export function createTypingController(deps: {
-  isTypingSupported: () => Promise<boolean>;
+  isTypingSupported: (
+    peerId: string,
+    contextToken?: string,
+  ) => Promise<boolean>;
   sendTyping: (
     peerId: string,
     command: "Typing" | "Cancel",
     contextToken?: string,
   ) => Promise<void>;
 }) {
-  let supported: boolean | null = null;
-
   return {
     async withTyping<T>(
       peerId: string,
       contextToken: string | undefined,
       run: () => Promise<T>,
     ): Promise<T> {
-      if (supported === null) {
-        try {
-          supported = await deps.isTypingSupported();
-        } catch (error) {
-          supported = false;
-          logger.warn("typing_support_check_failed", {
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
+      let supported = false;
+      try {
+        supported = await deps.isTypingSupported(peerId, contextToken);
+      } catch (error) {
+        logger.warn("typing_support_check_failed", {
+          peerId,
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
 
       if (!supported) {

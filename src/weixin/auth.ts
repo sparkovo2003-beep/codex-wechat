@@ -28,13 +28,11 @@ export async function startLogin(
   const qrcodeTerminal = require("qrcode-terminal") as {
     generate?: (input: string, options?: { small?: boolean }) => void;
   };
-  const generate = qrcodeTerminal.generate;
-
-  if (!generate) {
+  if (!qrcodeTerminal.generate) {
     throw new Error("qrcode-terminal generate() is unavailable");
   }
 
-  generate(response.qrcode_img_content, { small: true });
+  qrcodeTerminal.generate(response.qrcode_img_content, { small: true });
   logger.info("weixin_qr_ready");
 
   return {

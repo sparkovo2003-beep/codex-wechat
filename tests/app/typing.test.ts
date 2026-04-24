@@ -5,13 +5,15 @@ import { createTypingController } from "../../src/app/typing.js";
 describe("createTypingController", () => {
   it("starts and stops typing around a successful run", async () => {
     const sendTyping = vi.fn().mockResolvedValue(undefined);
+    const isTypingSupported = vi.fn().mockResolvedValue(true);
     const controller = createTypingController({
-      isTypingSupported: async () => true,
+      isTypingSupported: async (...args) => isTypingSupported(...args),
       sendTyping: async (...args) => sendTyping(...args),
     });
 
     await controller.withTyping("user@im.wechat", "ctx-1", async () => "ok");
 
+    expect(isTypingSupported).toHaveBeenCalledWith("user@im.wechat", "ctx-1");
     expect(sendTyping).toHaveBeenNthCalledWith(
       1,
       "user@im.wechat",
@@ -27,8 +29,9 @@ describe("createTypingController", () => {
   });
 
   it("does not fail the wrapped run when typing is unavailable", async () => {
+    const isTypingSupported = vi.fn().mockResolvedValue(false);
     const controller = createTypingController({
-      isTypingSupported: async () => false,
+      isTypingSupported: async (...args) => isTypingSupported(...args),
       sendTyping: async () => {
         throw new Error("should not run");
       },
@@ -37,5 +40,6 @@ describe("createTypingController", () => {
     await expect(
       controller.withTyping("user@im.wechat", "ctx-1", async () => "ok"),
     ).resolves.toBe("ok");
+    expect(isTypingSupported).toHaveBeenCalledWith("user@im.wechat", "ctx-1");
   });
 });

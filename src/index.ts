@@ -47,7 +47,7 @@ export type MainDeps = {
   isTypingSupported: (opts: {
     apiBaseUrl: string;
     botToken: string;
-  }) => Promise<boolean>;
+  }, peerId: string, contextToken?: string) => Promise<boolean>;
   sendTyping: (
     opts: { apiBaseUrl: string; botToken: string },
     peerId: string,
@@ -98,11 +98,15 @@ export function createMain(deps: MainDeps = defaultDeps): () => Promise<void> {
       dataDir: env.dataDir,
       runnerDefaults: runnerDefaultsFromEnv(env),
       typing: createTypingController({
-        isTypingSupported: () =>
-          deps.isTypingSupported({
-            apiBaseUrl: auth.apiBaseUrl,
-            botToken: auth.botToken,
-          }),
+        isTypingSupported: (peerId, contextToken) =>
+          deps.isTypingSupported(
+            {
+              apiBaseUrl: auth.apiBaseUrl,
+              botToken: auth.botToken,
+            },
+            peerId,
+            contextToken,
+          ),
         sendTyping: (peerId, command, contextToken) =>
           deps.sendTyping(
             {

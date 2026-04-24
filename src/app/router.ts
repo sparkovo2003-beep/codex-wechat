@@ -1,9 +1,11 @@
 import chunkForWeixin from "../codex/stream-parser.js";
+import { sanitizeVisibleCodexOutput } from "../codex/output-filter.js";
 import { parseInboundText } from "./command-parser.js";
 import { resolveRunnerConfig, validateRunnerOverrides } from "../codex/runner-config.js";
 import ContactQueue from "../session/queue.js";
 import { loadSession, saveSession, upsertSession } from "../session/store.js";
 import { errorMessage } from "./fault-guard.js";
+import { logger } from "../util/logger.js";
 
 import type { RunOnceArgs, RunOnceResult } from "../codex/runner.js";
 import type { ParsedInboundText } from "./command-parser.js";
@@ -106,6 +108,10 @@ export default function createRouter(deps: RouterDeps) {
             wechatContextToken: message.contextToken,
           }));
         const parsed = parseInboundText(message.text);
+        logger.info("router_inbound", {
+          peerId: message.peerId,
+          kind: parsed.kind,
+        });
 
         if (parsed.kind === "invalid_command") {
           await deps.sendText(
@@ -123,6 +129,10 @@ export default function createRouter(deps: RouterDeps) {
             deps.runnerDefaults,
             parsed.command,
           );
+          logger.info("router_command_reply", {
+            peerId: message.peerId,
+            reply,
+          });
           await deps.sendText(message.peerId, reply, message.contextToken);
           return;
         }
@@ -135,6 +145,7 @@ export default function createRouter(deps: RouterDeps) {
           );
 
           const seenChunks: string[] = [];
+          let sentVisibleChunk = false;
           const effectiveRunnerConfig = resolveRunnerConfig(
             deps.runnerDefaults,
             session.runnerConfig,
@@ -151,15 +162,29 @@ export default function createRouter(deps: RouterDeps) {
               history: session.history,
               input: parsed.text,
               onChunk: async (chunk) => {
-                seenChunks.push(chunk);
+                const visibleChunk = sanitizeVisibleCodexOutput(chunk);
+                if (!visibleChunk) {
+                  return;
+                }
 
-                for (const item of chunkForWeixin(chunk)) {
+                seenChunks.push(visibleChunk);
+                sentVisibleChunk = true;
+
+                for (const item of chunkForWeixin(visibleChunk)) {
                   await deps.sendText(message.peerId, item, message.contextToken);
                 }
               },
             }),
           );
           const finishedAt = Date.now();
+          const visibleFinalText = sanitizeVisibleCodexOutput(result.finalText);
+
+          if (!sentVisibleChunk && visibleFinalText) {
+            for (const item of chunkForWeixin(visibleFinalText)) {
+              await deps.sendText(message.peerId, item, message.contextToken);
+            }
+          }
+
           const latestContextToken =
             (await loadSession(deps.dataDir, message.peerId))?.wechatContextToken ??
             message.contextToken;
@@ -170,13 +195,13 @@ export default function createRouter(deps: RouterDeps) {
             history: [
               ...session.history,
               { role: "user", text: parsed.text, ts: startedAt },
-              { role: "assistant", text: result.finalText, ts: finishedAt },
+              { role: "assistant", text: visibleFinalText, ts: finishedAt },
             ],
             lastRun: {
               status: result.status,
               startedAt,
               finishedAt,
-              summary: seenChunks[0] ?? result.finalText,
+              summary: seenChunks[0] ?? visibleFinalText,
             },
           });
         } catch (err) {

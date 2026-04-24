@@ -57,7 +57,11 @@ describe("weixin auth login flow", () => {
     };
     const generateSpy = vi
       .spyOn(qrcodeTerminal, "generate")
-      .mockImplementation(() => {});
+      .mockImplementation(function (this: unknown) {
+        if (this !== qrcodeTerminal) {
+          throw new Error("generate lost qrcode-terminal context");
+        }
+      });
     const logSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
 
     await expect(startLogin("https://ilinkai.weixin.qq.com")).resolves.toEqual({

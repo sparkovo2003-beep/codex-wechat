@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { logger } from "../util/logger.js";
 import { buildReadOnlyPrompt } from "./prompt.js";
@@ -25,6 +27,42 @@ export type RunOnceResult = {
   finalText: string;
 };
 
+type SpawnPlan = {
+  command: string;
+  args: string[];
+  shell: boolean;
+};
+
+function resolveSpawnPlan(bin: string, args: string[]): SpawnPlan {
+  const ext = path.extname(bin).toLowerCase();
+  const isCmdShim = process.platform === "win32" && [".cmd", ".bat"].includes(ext);
+
+  if (isCmdShim && path.basename(bin).toLowerCase() === "codex.cmd") {
+    const codexScript = path.join(
+      path.dirname(bin),
+      "node_modules",
+      "@openai",
+      "codex",
+      "bin",
+      "codex.js",
+    );
+
+    if (existsSync(codexScript)) {
+      return {
+        command: process.execPath,
+        args: [codexScript, ...args],
+        shell: false,
+      };
+    }
+  }
+
+  return {
+    command: bin,
+    args,
+    shell: isCmdShim,
+  };
+}
+
 function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
   const prompt = buildReadOnlyPrompt(args.history, args.input);
   const bin = args.codexBin ?? "codex";
@@ -32,8 +70,8 @@ function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
   const cmdArgs = [
     ...(args.codexArgs ?? ["exec"]),
     ...(args.runnerConfig ? toCodexDynamicArgs(args.runnerConfig) : []),
-    prompt,
   ];
+  const spawnPlan = resolveSpawnPlan(bin, cmdArgs);
 
   logger.info("codex_runner_start", {
     peerId: args.peerId,
@@ -41,16 +79,28 @@ function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
     profile: args.runnerConfig?.profile ?? null,
     model: args.runnerConfig?.model ?? null,
     verbosity: args.runnerConfig?.verbosity ?? null,
+    bin,
+    useShell: spawnPlan.shell,
+    command: spawnPlan.command,
   });
 
+  if (args.runnerConfig?.verbosity) {
+    logger.info("codex_runner_verbosity_ignored", {
+      peerId: args.peerId,
+      verbosity: args.runnerConfig.verbosity,
+    });
+  }
+
   return new Promise<RunOnceResult>((resolve, reject) => {
-    const child = spawn(bin, cmdArgs, {
+    const child = spawn(spawnPlan.command, spawnPlan.args, {
       cwd: args.workdir || process.cwd(),
-      stdio: ["ignore", "pipe", "pipe"],
+      shell: spawnPlan.shell,
+      stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
 
-    let finalText = "";
+    let stdoutText = "";
+    let stderrText = "";
     let timedOut = false;
     let settled = false;
     let streamWork = Promise.resolve();
@@ -84,7 +134,7 @@ function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string | Buffer) => {
       const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-      finalText += text;
+      stdoutText += text;
       streamWork = streamWork.then(() => Promise.resolve(args.onChunk(text)));
       streamWork.catch((error) => {
         fail(error);
@@ -94,16 +144,24 @@ function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (chunk: string | Buffer) => {
       const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-      finalText += `\n[stderr]\n${text}`;
+      stderrText += text;
       logger.warn("codex_runner_stderr", {
         peerId: args.peerId,
         bytes: text.length,
+        preview: text.slice(0, 200),
       });
     });
 
     child.on("error", (error) => {
       fail(error);
     });
+
+    child.stdin?.on("error", (error) => {
+      fail(error);
+    });
+
+    child.stdin?.write(prompt);
+    child.stdin?.end();
 
     child.on("close", (code) => {
       streamWork
@@ -115,16 +173,26 @@ function runChild(args: RunOnceArgs): Promise<RunOnceResult> {
           });
 
           if (timedOut) {
-            finish({ status: "timeout", finalText: finalText.trim() });
+            finish({
+              status: "timeout",
+              finalText: [stdoutText.trim(), stderrText.trim()]
+                .filter(Boolean)
+                .join("\n\n[stderr]\n"),
+            });
             return;
           }
 
           if (code === 0) {
-            finish({ status: "ok", finalText: finalText.trim() });
+            finish({ status: "ok", finalText: stdoutText.trim() });
             return;
           }
 
-          finish({ status: "error", finalText: finalText.trim() });
+          finish({
+            status: "error",
+            finalText: [stdoutText.trim(), stderrText.trim()]
+              .filter(Boolean)
+              .join("\n\n[stderr]\n"),
+          });
         })
         .catch((error) => {
           fail(error);

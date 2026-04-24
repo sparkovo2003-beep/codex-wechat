@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+
 import type {
   GetConfigResponse,
   GetUpdatesResponse,
@@ -19,6 +21,22 @@ export async function getJson<T>(
   }
 
   return (await response.json()) as T;
+}
+
+function assertGatewayOk<
+  T extends { ret?: number; errcode?: number; errmsg?: string },
+>(
+  response: T,
+): T {
+  if (typeof response.ret === "number" && response.ret !== 0) {
+    throw new Error(response.errmsg ?? `gateway ret ${response.ret}`);
+  }
+
+  if (typeof response.errcode === "number" && response.errcode !== 0) {
+    throw new Error(response.errmsg ?? `gateway errcode ${response.errcode}`);
+  }
+
+  return response;
 }
 
 export async function postJson<T>(
@@ -47,9 +65,14 @@ export function authHeaders(token?: string): HeadersInit {
     return {};
   }
 
+  const wechatUin = Buffer.from(String(randomInt(0xffffffff)), "utf8").toString(
+    "base64",
+  );
+
   return {
-    AuthorizationType: "bot_token",
-    Authorization: token,
+    AuthorizationType: "ilink_bot_token",
+    Authorization: `Bearer ${token}`,
+    "X-WECHAT-UIN": wechatUin,
   };
 }
 
@@ -82,42 +105,44 @@ export function getUpdates(
       },
     },
     authHeaders(opts.botToken),
-  );
+  ).then(assertGatewayOk);
 }
 
 export function getConfig(opts: {
   apiBaseUrl: string;
   botToken?: string;
-}): Promise<GetConfigResponse> {
+}, ilinkUserId: string, contextToken?: string): Promise<GetConfigResponse> {
   const url = new URL("/ilink/bot/getconfig", opts.apiBaseUrl);
   return postJson<GetConfigResponse>(
     url.toString(),
     {
-      base_info: {
-        channel_version: "0.1.0",
-      },
-    },
-    authHeaders(opts.botToken),
-  );
-}
-
-export function postTyping(
-  opts: { apiBaseUrl: string; botToken?: string },
-  peerId: string,
-  command: "Typing" | "Cancel",
-  contextToken?: string,
-): Promise<Record<string, unknown>> {
-  const url = new URL("/ilink/bot/sendtyping", opts.apiBaseUrl);
-  return postJson<Record<string, unknown>>(
-    url.toString(),
-    {
-      to_user_id: peerId,
-      command,
+      ilink_user_id: ilinkUserId,
       context_token: contextToken,
       base_info: {
         channel_version: "0.1.0",
       },
     },
     authHeaders(opts.botToken),
-  );
+  ).then(assertGatewayOk);
+}
+
+export function postTyping(
+  opts: { apiBaseUrl: string; botToken?: string },
+  ilinkUserId: string,
+  typingTicket: string,
+  status: 1 | 2,
+): Promise<Record<string, unknown>> {
+  const url = new URL("/ilink/bot/sendtyping", opts.apiBaseUrl);
+  return postJson<Record<string, unknown> & { errcode?: number; errmsg?: string }>(
+    url.toString(),
+    {
+      ilink_user_id: ilinkUserId,
+      typing_ticket: typingTicket,
+      status,
+      base_info: {
+        channel_version: "0.1.0",
+      },
+    },
+    authHeaders(opts.botToken),
+  ).then(assertGatewayOk);
 }

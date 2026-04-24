@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { readJson, writeJson } from "../util/fs.js";
+import { logger } from "../util/logger.js";
 import { sleep } from "../util/time.js";
 import { getUpdates } from "./api.js";
 import type { GetUpdatesResponse, SavedAuth, WeixinMessage } from "./types.js";
@@ -109,7 +110,10 @@ export async function startPollLoop(
         getUpdatesBuf,
         await handlePollResponse(dataDir, response, onMessage),
       );
-    } catch {
+    } catch (error) {
+      logger.warn("weixin_poll_error", {
+        error: error instanceof Error ? error.message : String(error),
+      });
       await sleep(2000);
     }
   }
