@@ -108,7 +108,6 @@ describe("router", () => {
   });
 
   it("releases the contact lock when session initialization fails", async () => {
-    const sent: Array<{ text: string; contextToken?: string }> = [];
     const loadSessionSpy = vi
       .spyOn(sessionStore, "loadSession")
       .mockRejectedValueOnce(new Error("disk unavailable"));
@@ -118,30 +117,28 @@ describe("router", () => {
     const router = createRouter({
       dataDir: await makeDataDir(),
       runCodex,
-      sendText: async (_peerId, text, contextToken) => {
-        sent.push({ text, contextToken });
-      },
+      sendText: async () => {},
     });
 
-    await router.handleInbound({
-      peerId: "user@im.wechat",
-      text: "first",
-      contextToken: "ctx-1",
-      nextBuf: "buf-1",
-    });
+    await expect(
+      router.handleInbound({
+        peerId: "user@im.wechat",
+        text: "first",
+        contextToken: "ctx-1",
+        nextBuf: "buf-1",
+      }),
+    ).rejects.toThrow(/disk unavailable/i);
 
-    await router.handleInbound({
-      peerId: "user@im.wechat",
-      text: "second",
-      contextToken: "ctx-2",
-      nextBuf: "buf-2",
-    });
+    await expect(
+      router.handleInbound({
+        peerId: "user@im.wechat",
+        text: "second",
+        contextToken: "ctx-2",
+        nextBuf: "buf-2",
+      }),
+    ).resolves.toBeUndefined();
 
-    expect(loadSessionSpy).toHaveBeenCalledTimes(4);
+    expect(loadSessionSpy).toHaveBeenCalledTimes(3);
     expect(runCodex).toHaveBeenCalledTimes(1);
-    expect(sent.some((item) => item.text === "Request failed. Please retry.")).toBe(
-      true,
-    );
-    expect(sent.some((item) => item.text === "Received, processing.")).toBe(true);
   });
 });
