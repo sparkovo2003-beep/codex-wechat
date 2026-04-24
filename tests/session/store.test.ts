@@ -75,6 +75,37 @@ describe("session store", () => {
     });
   });
 
+  it("persists case-insensitive filename collisions independently", async () => {
+    const tempRoot = await makeTempRoot();
+
+    await saveSession(tempRoot, {
+      peerId: "  @",
+      wechatContextToken: "ctx-a",
+      mode: "read_only",
+      history: [],
+      lastRun: null,
+    });
+    await saveSession(tempRoot, {
+      peerId: "  Z",
+      wechatContextToken: "ctx-z",
+      mode: "read_only",
+      history: [],
+      lastRun: null,
+    });
+
+    const atSession = await loadSession(tempRoot, "  @");
+    const zSession = await loadSession(tempRoot, "  Z");
+
+    expect(atSession).toMatchObject({
+      peerId: "  @",
+      wechatContextToken: "ctx-a",
+    });
+    expect(zSession).toMatchObject({
+      peerId: "  Z",
+      wechatContextToken: "ctx-z",
+    });
+  });
+
   it("applies defaults on first upsert and merges later patches", async () => {
     const tempRoot = await makeTempRoot();
 
