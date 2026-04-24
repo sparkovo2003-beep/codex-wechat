@@ -4,8 +4,8 @@ import { readJson, writeJson } from "../util/fs.js";
 import type { SessionRecord } from "./types.js";
 
 export function sessionFile(dataDir: string, peerId: string): string {
-  const safePeerId = peerId.replace(/[^a-zA-Z0-9._-]/g, "_");
-  return path.join(dataDir, "sessions", `${safePeerId}.json`);
+  const encodedPeerId = Buffer.from(peerId, "utf8").toString("base64url");
+  return path.join(dataDir, "sessions", `${encodedPeerId}.json`);
 }
 
 export function loadSession(

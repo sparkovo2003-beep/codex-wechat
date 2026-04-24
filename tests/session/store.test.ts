@@ -4,7 +4,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { loadSession, saveSession } from "../../src/session/store.js";
+import {
+  loadSession,
+  saveSession,
+  upsertSession,
+} from "../../src/session/store.js";
 
 const tempRoots: string[] = [];
 
@@ -38,5 +42,79 @@ describe("session store", () => {
 
     expect(session?.peerId).toBe("user@im.wechat");
     expect(session?.wechatContextToken).toBe("ctx-1");
+  });
+
+  it("persists colliding-looking peer ids independently", async () => {
+    const tempRoot = await makeTempRoot();
+
+    await saveSession(tempRoot, {
+      peerId: "user@im.wechat",
+      wechatContextToken: "ctx-at",
+      mode: "read_only",
+      history: [],
+      lastRun: null,
+    });
+    await saveSession(tempRoot, {
+      peerId: "user_im.wechat",
+      wechatContextToken: "ctx-underscore",
+      mode: "read_only",
+      history: [],
+      lastRun: null,
+    });
+
+    const atSession = await loadSession(tempRoot, "user@im.wechat");
+    const underscoreSession = await loadSession(tempRoot, "user_im.wechat");
+
+    expect(atSession).toMatchObject({
+      peerId: "user@im.wechat",
+      wechatContextToken: "ctx-at",
+    });
+    expect(underscoreSession).toMatchObject({
+      peerId: "user_im.wechat",
+      wechatContextToken: "ctx-underscore",
+    });
+  });
+
+  it("applies defaults on first upsert and merges later patches", async () => {
+    const tempRoot = await makeTempRoot();
+
+    const first = await upsertSession(tempRoot, "user@im.wechat", {
+      wechatContextToken: "ctx-1",
+    });
+
+    expect(first).toEqual({
+      peerId: "user@im.wechat",
+      wechatContextToken: "ctx-1",
+      mode: "read_only",
+      history: [],
+      lastRun: null,
+    });
+
+    const second = await upsertSession(tempRoot, "user@im.wechat", {
+      history: [{ role: "user", text: "hello", ts: 1 }],
+      lastRun: {
+        status: "ok",
+        startedAt: 10,
+        finishedAt: 11,
+        summary: "done",
+      },
+    });
+
+    expect(second).toEqual({
+      peerId: "user@im.wechat",
+      wechatContextToken: "ctx-1",
+      mode: "read_only",
+      history: [{ role: "user", text: "hello", ts: 1 }],
+      lastRun: {
+        status: "ok",
+        startedAt: 10,
+        finishedAt: 11,
+        summary: "done",
+      },
+    });
+
+    await expect(loadSession(tempRoot, "user@im.wechat")).resolves.toEqual(
+      second,
+    );
   });
 });
